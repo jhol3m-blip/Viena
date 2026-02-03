@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>App Viena - Morador</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        body { background-color: #f8fafc; font-family: 'Segoe UI', sans-serif; user-select: none; }
+        .tap-effect:active { transform: scale(0.98); transition: transform 0.1s; }
+        .fade-in { animation: fadeIn 0.3s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="bg-gray-100 h-screen flex flex-col">
+
+    <div class="bg-blue-900 text-white p-4 shadow-md flex items-center justify-between sticky top-0 z-50">
+        <div class="flex items-center gap-3">
+            <div class="bg-white/10 p-2 rounded-lg"><i class="fa-solid fa-building"></i></div>
+            <div>
+                <h1 class="text-sm font-bold leading-tight">Viena Residencial</h1>
+                <p class="text-xs text-blue-200">Painel do Morador</p>
+            </div>
+        </div>
+        <button onclick="location.reload()" class="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center tap-effect">
+            <i class="fa-solid fa-sync text-xs"></i>
+        </button>
+    </div>
+
+    <main class="flex-grow p-4 overflow-y-auto no-scrollbar relative">
+        
+        <div id="tela-areas" class="fade-in">
+            <h2 class="text-gray-500 text-xs font-bold mb-4 uppercase tracking-wider">Onde é o problema?</h2>
+            <div id="grid-areas" class="grid grid-cols-2 gap-3"></div>
+        </div>
+
+        <div id="tela-itens" class="hidden fade-in min-h-full bg-white absolute top-0 left-0 w-full z-20 p-4">
+            <button onclick="voltarParaAreas()" class="sticky top-0 bg-white w-full py-4 mb-4 text-blue-600 flex items-center gap-2 text-sm font-bold tap-effect z-50 border-b border-gray-100 shadow-sm">
+                <i class="fa-solid fa-arrow-left"></i> Voltar
+            </button>
+            <h2 id="titulo-area-selecionada" class="text-xl font-bold text-gray-800 mb-1">Área</h2>
+            <p class="text-xs text-gray-400 mb-6">Selecione o item com defeito:</p>
+            <div id="lista-itens-area" class="space-y-2"></div>
+        </div>
+
+        <div id="tela-form" class="hidden fade-in min-h-full bg-gray-50 absolute top-0 left-0 w-full z-30 p-4 flex flex-col">
+            <button onclick="voltarParaItens()" class="sticky top-0 bg-gray-50 w-full py-4 mb-6 text-blue-600 flex items-center gap-2 text-sm font-bold tap-effect z-50 border-b border-gray-200 shadow-sm">
+                <i class="fa-solid fa-arrow-left"></i> Voltar
+            </button>
+
+            <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex-grow overflow-y-auto">
+                <div class="flex items-center gap-3 mb-6 pb-4 border-b border-gray-100">
+                    <div class="bg-blue-50 w-10 h-10 rounded-full flex items-center justify-center text-blue-600">
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                    </div>
+                    <div>
+                        <p class="text-xs text-gray-400 uppercase">Reportando:</p>
+                        <h3 id="resumo-item" class="text-lg font-bold text-gray-800 leading-tight">...</h3>
+                    </div>
+                </div>
+
+                <label class="block text-xs font-bold text-gray-500 mb-2 uppercase">Observação</label>
+                <textarea id="campo-obs" class="w-full p-4 bg-gray-50 border-0 rounded-xl text-gray-700 text-sm focus:ring-2 focus:ring-blue-500 outline-none h-24 resize-none mb-4" placeholder="Descreva o problema..."></textarea>
+                
+                <label class="block text-xs font-bold text-gray-500 mb-2 uppercase">Identificação (Opcional)</label>
+                <div class="flex items-center bg-gray-50 rounded-xl px-4 py-3 mb-6">
+                    <i class="fa-regular fa-user text-gray-400 mr-3"></i>
+                    <input type="text" id="campo-identificacao" class="bg-transparent w-full text-sm text-gray-700 outline-none placeholder-gray-400" placeholder="Ex: Marcos Ap 103 (Ou deixe vazio)">
+                </div>
+
+                <div class="mt-auto">
+                    <button id="btn-enviar" onclick="enviarDados()" class="w-full bg-blue-900 text-white font-bold py-4 rounded-xl shadow-lg shadow-blue-900/20 tap-effect flex items-center justify-center gap-2">
+                        <span>CONFIRMAR ABERTURA</span>
+                        <i class="fa-solid fa-paper-plane"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const SB_URL = 'https://iszcskhprxsvvvwdprzn.supabase.co'; 
+        const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlzemNza2hwcnhzdnZ2d2RwcnpuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njg5MjIzNzAsImV4cCI6MjA4NDQ5ODM3MH0.EDgj4InISOdBigrxzoiWh7KAYhamZofcWkYyCxStqjI';
+        const supabaseClient = supabase.createClient(SB_URL, SB_KEY);
+
+        const dadosViena = {
+            "Academia": {
+                icon: "fa-dumbbell", color: "text-red-500",
+                itens: [
+                    { nome: "Esteira", dica: "Ex: Lona travando, painel não liga..." },
+                    { nome: "Bicicleta", dica: "Ex: Pedal solto, barulho..." },
+                    { nome: "Elíptico", dica: "Ex: Painel apagado..." },
+                    { nome: "Halteres/Pesos", dica: "Ex: Borracha solta, sumiu..." },
+                    { nome: "TV/Som", dica: "Ex: Sem sinal, controle quebrado..." },
+                    { nome: "Limpeza", dica: "Ex: Chão sujo..." }
+                ]
+            },
+            "Mercadinho": {
+                icon: "fa-shopping-basket", color: "text-green-600",
+                itens: [
+                    { nome: "Ar-Condicionado", dica: "Ex: Não gela, pingando..." },
+                    { nome: "Produto Vencido", dica: "Ex: Iogurte vencido..." },
+                    { nome: "Falta de Produto", dica: "Ex: Sem água com gás..." },
+                    { nome: "Geladeira/Freezer", dica: "Ex: Porta aberta, quente..." },
+                    { nome: "Terminal Pagamento", dica: "Ex: Travado..." },
+                    { nome: "Porta/Acesso", dica: "Ex: Fechadura travada..." }
+                ]
+            },
+            "Lava Car": {
+                icon: "fa-car-side", color: "text-blue-600",
+                itens: [
+                    { nome: "Aspirador", dica: "Ex: Não liga, fraco..." },
+                    { nome: "Wap / Lavadora", dica: "Ex: Sem pressão, vazando..." },
+                    { nome: "Torneira", dica: "Ex: Sem água..." },
+                    { nome: "Limpeza Local", dica: "Ex: Ralo entupido..." }
+                ]
+            },
+            "Salões de Festa": {
+                icon: "fa-champagne-glasses", color: "text-yellow-600",
+                itens: [
+                    { nome: "Geladeira/Freezer", dica: "Ex: Não gela..." },
+                    { nome: "Forno/Fogão", dica: "Ex: Cheiro de gás..." },
+                    { nome: "Móveis", dica: "Ex: Cadeira quebrada..." },
+                    { nome: "Iluminação", dica: "Ex: Lâmpada queimada..." },
+                    { nome: "Pia/Torneira", dica: "Ex: Vazando..." }
+                ]
+            },
+            "Churrasqueira": {
+                icon: "fa-fire-burner", color: "text-orange-600",
+                itens: [
+                    { nome: "Grelha/Espetos", dica: "Ex: Faltando..." },
+                    { nome: "Pia/Torneira", dica: "Ex: Vazamento..." },
+                    { nome: "Iluminação", dica: "Ex: Escuro..." },
+                    { nome: "Geladeira", dica: "Ex: Quente..." }
+                ]
+            },
+            "Piscina": {
+                icon: "fa-water", color: "text-blue-500",
+                itens: [
+                    { nome: "Água Suja/Verde", dica: "Ex: Água turva..." },
+                    { nome: "Borda/Piso", dica: "Ex: Piso solto..." },
+                    { nome: "Móveis", dica: "Ex: Guarda-sol quebrado..." },
+                    { nome: "Chuveiro", dica: "Ex: Não sai água..." }
+                ]
+            },
+            "Brinquedoteca": {
+                icon: "fa-shapes", color: "text-purple-500",
+                itens: [
+                    { nome: "Brinquedo Quebrado", dica: "Ex: Peça solta..." },
+                    { nome: "TV/Eletrônicos", dica: "Ex: Não liga..." },
+                    { nome: "Ar-Condicionado", dica: "Ex: Não gela..." },
+                    { nome: "Limpeza", dica: "Ex: Sujo..." }
+                ]
+            },
+            "Hidráulica": {
+                icon: "fa-faucet-drip", color: "text-cyan-600",
+                itens: [
+                    { nome: "Sem Água (Apto)", dica: "Ex: Torneira seca..." },
+                    { nome: "Vazamento Visível", dica: "Ex: Infiltração teto..." },
+                    { nome: "Ralo Entupido", dica: "Ex: Água voltando..." },
+                    { nome: "Barulho Canos", dica: "Ex: Vibração..." }
+                ]
+            },
+            "Serviços Gerais": {
+                icon: "fa-broom", color: "text-gray-600",
+                itens: [
+                    { nome: "Lâmpada (Corredor)", dica: "Ex: Piscando..." },
+                    { nome: "Portão Garagem", dica: "Ex: Não abre..." },
+                    { nome: "Interfone", dica: "Ex: Mudo..." },
+                    { nome: "Jardinagem", dica: "Ex: Mato alto..." },
+                    { nome: "Sujeira Hall", dica: "Ex: Lixo..." }
+                ]
+            }
+        };
+
+        let estado = { area: null, item: null };
+
+        window.onload = function() {
+            const grid = document.getElementById('grid-areas');
+            grid.innerHTML = '';
+            for (let area in dadosViena) {
+                const dados = dadosViena[area];
+                grid.innerHTML += `
+                    <div onclick="abrirArea('${area}')" class="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 flex flex-col items-center justify-center gap-3 cursor-pointer tap-effect hover:border-blue-200 transition">
+                        <i class="fa-solid ${dados.icon} text-3xl ${dados.color}"></i>
+                        <span class="text-sm font-bold text-gray-700 text-center leading-tight">${area}</span>
+                    </div>`;
+            }
+        }
+
+        function abrirArea(area) {
+            estado.area = area;
+            document.getElementById('titulo-area-selecionada').innerText = area;
+            const lista = document.getElementById('lista-itens-area');
+            lista.innerHTML = '';
+            dadosViena[area].itens.forEach(obj => {
+                const dicaSegura = obj.dica.replace(/'/g, "\\'"); 
+                lista.innerHTML += `
+                    <div onclick="selecionarItem('${obj.nome}', '${dicaSegura}')" class="w-full bg-white p-4 rounded-xl border border-gray-100 shadow-sm flex items-center justify-between cursor-pointer tap-effect active:bg-blue-50">
+                        <span class="font-medium text-gray-700">${obj.nome}</span>
+                        <i class="fa-solid fa-chevron-right text-gray-300 text-xs"></i>
+                    </div>`;
+            });
+            document.getElementById('tela-areas').classList.add('hidden');
+            document.getElementById('tela-itens').classList.remove('hidden');
+        }
+
+        function selecionarItem(nome, dica) {
+            estado.item = nome;
+            document.getElementById('resumo-item').innerText = `${estado.area} > ${nome}`;
+            const obs = document.getElementById('campo-obs');
+            obs.value = '';
+            obs.placeholder = dica || "Descreva...";
+            document.getElementById('tela-itens').classList.add('hidden');
+            document.getElementById('tela-form').classList.remove('hidden');
+        }
+
+        function voltarParaAreas() {
+            document.getElementById('tela-itens').classList.add('hidden');
+            document.getElementById('tela-areas').classList.remove('hidden');
+            estado.area = null;
+        }
+
+        function voltarParaItens() {
+            document.getElementById('tela-form').classList.add('hidden');
+            document.getElementById('tela-itens').classList.remove('hidden');
+            estado.item = null;
+        }
+
+        async function enviarDados() {
+            const btn = document.getElementById('btn-enviar');
+            const obs = document.getElementById('campo-obs').value;
+            const iden = document.getElementById('campo-identificacao').value; // Captura a identificação
+            const originalText = btn.innerHTML;
+
+            btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Enviando...';
+            btn.disabled = true;
+            btn.classList.add('opacity-75');
+
+            try {
+                const { error } = await supabaseClient
+                    .from('chamados')
+                    .insert([{ 
+                        area: estado.area, 
+                        item: estado.item,
+                        obs_morador: obs, 
+                        identificacao: iden, // Envia para o banco
+                        status: 'Aberto'
+                    }]);
+
+                if (error) throw error;
+
+                alert(`✅ Chamado registrado com sucesso!\nObrigado pela colaboração.`);
+                location.reload();
+            } catch (err) {
+                alert("Erro: " + err.message);
+                btn.innerHTML = originalText;
+                btn.disabled = false;
+                btn.classList.remove('opacity-75');
+            }
+        }
+    </script>
+</body>
+</html>

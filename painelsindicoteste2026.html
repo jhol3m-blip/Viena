@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>Gestão Viena Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        body { background-color: #f3f4f6; font-family: 'Segoe UI', sans-serif; }
+        .fade-in { animation: fadeIn 0.3s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .modal-bg { background-color: rgba(0, 0, 0, 0.6); backdrop-filter: blur(4px); }
+        .log-entry { font-family: 'Courier New', monospace; font-size: 11px; border-bottom: 1px dashed #e5e7eb; padding: 4px 0; }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen flex flex-col">
+
+    <header class="bg-white shadow-sm border-b border-gray-200 sticky top-0 z-10">
+        <div class="max-w-6xl mx-auto px-4 py-4 flex justify-between items-center">
+            <div class="flex items-center gap-3">
+                <div class="bg-blue-900 text-white w-10 h-10 rounded-lg flex items-center justify-center font-bold text-xl">V</div>
+                <div>
+                    <h1 class="font-bold text-gray-800 leading-tight">Painel de Controle</h1>
+                    <p class="text-xs text-green-600 font-bold" id="status-conexao">Sistema Online</p>
+                </div>
+            </div>
+            <button onclick="carregarChamados()" class="text-blue-600 hover:bg-blue-50 px-4 py-2 rounded-lg font-bold text-sm transition border border-blue-100">
+                <i class="fa-solid fa-rotate mr-1"></i> Atualizar
+            </button>
+        </div>
+    </header>
+
+    <div class="max-w-6xl mx-auto px-4 py-6 grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div onclick="filtrar('Aberto')" class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-yellow-400 cursor-pointer hover:shadow-md transition">
+            <p class="text-xs text-gray-500 font-bold uppercase">Novos</p>
+            <p class="text-2xl font-bold text-gray-800" id="count-abertos">0</p>
+        </div>
+        <div onclick="filtrar('Andamento')" class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-blue-500 cursor-pointer hover:shadow-md transition">
+            <p class="text-xs text-gray-500 font-bold uppercase">Em Andamento</p>
+            <p class="text-2xl font-bold text-gray-800" id="count-andamento">0</p>
+        </div>
+        <div onclick="filtrar('Pendente')" class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-orange-500 cursor-pointer hover:shadow-md transition">
+            <p class="text-xs text-gray-500 font-bold uppercase">Aguard. Peça</p>
+            <p class="text-2xl font-bold text-gray-800" id="count-pendente">0</p>
+        </div>
+        <div onclick="filtrar('Concluido')" class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-green-500 cursor-pointer hover:shadow-md transition">
+            <p class="text-xs text-gray-500 font-bold uppercase">Concluídos</p>
+            <p class="text-2xl font-bold text-gray-800" id="count-concluidos">0</p>
+        </div>
+    </div>
+
+    <main class="max-w-6xl mx-auto px-4 pb-12">
+        <h2 id="titulo-lista" class="text-lg font-bold text-gray-700 mb-4">Todos os Chamados</h2>
+        <div id="lista-chamados" class="grid gap-3"></div>
+    </main>
+
+    <div id="modal-gestao" class="fixed inset-0 modal-bg hidden items-center justify-center z-50 px-4 fade-in">
+        <div class="bg-white w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            
+            <div class="bg-blue-900 p-4 flex justify-between items-center text-white shrink-0">
+                <h3 class="font-bold text-lg"><i class="fa-solid fa-sliders mr-2"></i>Gerenciar Chamado</h3>
+                <button onclick="fecharModal()" class="hover:bg-white/20 w-8 h-8 rounded-full flex items-center justify-center"><i class="fa-solid fa-times"></i></button>
+            </div>
+            
+            <div class="p-6 overflow-y-auto flex-grow">
+                <input type="hidden" id="modal-id">
+                <input type="hidden" id="modal-historico-antigo">
+                
+                <div class="bg-gray-50 p-4 rounded-xl border border-gray-200 mb-6 flex justify-between items-start gap-4">
+                    <div>
+                        <p class="text-xs text-gray-400 uppercase font-bold mb-1">O Morador relatou:</p>
+                        <h4 id="modal-titulo" class="font-bold text-gray-800 text-lg">...</h4>
+                        <p id="modal-obs" class="text-gray-600 text-sm mt-1 italic">...</p>
+                        <div class="mt-2 text-xs text-blue-800 font-bold" id="modal-morador">...</div>
+                    </div>
+                    <div class="text-right shrink-0">
+                        <span id="modal-data" class="bg-white border border-gray-200 text-gray-500 px-2 py-1 rounded text-xs font-mono">Data</span>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 mb-1 uppercase">Novo Status</label>
+                            <select id="modal-status" onchange="verificarStatus()" class="w-full p-3 bg-white border border-gray-300 rounded-lg text-gray-700 font-bold focus:ring-2 focus:ring-blue-500 outline-none">
+                                <option value="Aberto">🔔 Aberto</option>
+                                <option value="Em Andamento">⚙️ Em Andamento</option>
+                                <option value="Aguardando Peça">🧱 Aguardando Peça/Orç.</option>
+                                <option value="Concluido">✅ Concluído</option>
+                                <option value="Cancelado">🚫 Cancelado</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 mb-1 uppercase">Prioridade</label>
+                            <div class="flex gap-2">
+                                <button type="button" onclick="setPrioridade('Baixa')" id="btn-prio-Baixa" class="flex-1 border rounded py-2 text-xs font-bold">Baixa</button>
+                                <button type="button" onclick="setPrioridade('Normal')" id="btn-prio-Normal" class="flex-1 border rounded py-2 text-xs font-bold">Normal</button>
+                                <button type="button" onclick="setPrioridade('Alta')" id="btn-prio-Alta" class="flex-1 border rounded py-2 text-xs font-bold">Alta</button>
+                            </div>
+                            <input type="hidden" id="modal-prioridade">
+                        </div>
+
+                        <div id="box-prazo" class="hidden fade-in bg-orange-50 p-3 rounded-lg border border-orange-100">
+                            <label class="block text-xs font-bold text-orange-700 mb-1 uppercase"><i class="fa-regular fa-calendar mr-1"></i>Previsão de Chegada/Término</label>
+                            <input type="date" id="modal-prazo" class="w-full p-2 border border-orange-200 rounded text-gray-700 bg-white">
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 mb-1 uppercase">Apontamento / O que foi feito?</label>
+                            <textarea id="modal-comentario" class="w-full p-3 bg-blue-50 border border-blue-100 rounded-lg text-sm text-gray-700 h-24 resize-none focus:border-blue-400 outline-none" placeholder="Ex: Solicitei orçamento na loja X..."></textarea>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-col h-full">
+                        <label class="block text-xs font-bold text-gray-500 mb-1 uppercase">Histórico de Ações</label>
+                        <div id="modal-historico-view" class="flex-grow bg-gray-50 border border-gray-200 rounded-lg p-3 overflow-y-auto max-h-64 text-gray-600 text-xs space-y-2"></div>
+                    </div>
+                </div>
+
+                <div id="box-resolucao" class="mt-6 hidden bg-green-50 p-4 rounded-xl border border-green-200 animation-fade-in">
+                    <label class="block text-xs font-bold text-green-700 mb-1 uppercase"><i class="fa-solid fa-check-circle mr-1"></i>Solução Aplicada (Obrigatório)</label>
+                    <textarea id="modal-resolucao" class="w-full p-3 bg-white border border-green-200 rounded-lg text-sm text-gray-700 h-20 resize-none outline-none" placeholder="Descreva o que foi consertado para finalizar o chamado..."></textarea>
+                </div>
+            </div>
+
+            <div class="p-4 border-t border-gray-100 bg-gray-50 flex justify-end gap-3 shrink-0">
+                <button onclick="fecharModal()" class="px-4 py-2 text-gray-500 font-bold text-sm hover:text-gray-700">Cancelar</button>
+                <button onclick="salvarAlteracoes()" class="bg-blue-900 text-white px-6 py-2 rounded-lg font-bold shadow hover:bg-blue-800 transition flex items-center gap-2">
+                    <i class="fa-solid fa-save"></i> Salvar Registro
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const SB_URL = 'https://iszcskhprxsvvvwdprzn.supabase.co'; 
+        const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlzemNza2hwcnhzdnZ2d2RwcnpuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njg5MjIzNzAsImV4cCI6MjA4NDQ5ODM3MH0.EDgj4InISOdBigrxzoiWh7KAYhamZofcWkYyCxStqjI';
+        const supabaseClient = supabase.createClient(SB_URL, SB_KEY);
+
+        let todosChamados = [];
+        let filtroAtual = 'todos';
+
+        window.onload = carregarChamados;
+
+        async function carregarChamados() {
+            const lista = document.getElementById('lista-chamados');
+            lista.innerHTML = '<div class="text-center py-10 text-gray-400"><i class="fa-solid fa-circle-notch fa-spin"></i> Carregando...</div>';
+
+            const { data, error } = await supabaseClient.from('chamados').select('*').order('created_at', { ascending: false });
+
+            if (error) {
+                document.getElementById('status-conexao').innerText = "Erro!";
+                return;
+            }
+
+            todosChamados = data;
+            atualizarContadores();
+            renderizarLista();
+        }
+
+        function atualizarContadores() {
+            document.getElementById('count-abertos').innerText = todosChamados.filter(c => c.status === 'Aberto').length;
+            document.getElementById('count-andamento').innerText = todosChamados.filter(c => c.status === 'Em Andamento').length;
+            document.getElementById('count-pendente').innerText = todosChamados.filter(c => c.status === 'Aguardando Peça').length;
+            document.getElementById('count-concluidos').innerText = todosChamados.filter(c => c.status === 'Concluido').length;
+        }
+
+        function filtrar(tipo) {
+            filtroAtual = tipo;
+            renderizarLista();
+        }
+
+        function renderizarLista() {
+            const lista = document.getElementById('lista-chamados');
+            lista.innerHTML = '';
+
+            let filtrados = todosChamados;
+            if (filtroAtual === 'Andamento') filtrados = todosChamados.filter(c => c.status === 'Em Andamento');
+            else if (filtroAtual === 'Pendente') filtrados = todosChamados.filter(c => c.status === 'Aguardando Peça');
+            else if (filtroAtual !== 'todos') filtrados = todosChamados.filter(c => c.status === filtroAtual);
+
+            document.getElementById('titulo-lista').innerText = filtroAtual === 'todos' ? 'Todos os Chamados' : `Filtro: ${filtroAtual}`;
+
+            if (filtrados.length === 0) {
+                lista.innerHTML = '<div class="text-center py-10 text-gray-400 bg-white rounded-xl border border-dashed">Nenhum chamado encontrado.</div>';
+                return;
+            }
+
+            filtrados.forEach(c => {
+                let statusInfo = getStatusColor(c.status);
+                let prazoHTML = c.prazo_estimado ? `<span class="text-xs bg-orange-100 text-orange-800 px-2 py-1 rounded ml-2"><i class="fa-regular fa-calendar mr-1"></i>${formatDate(c.prazo_estimado)}</span>` : '';
+                
+                const card = document.createElement('div');
+                card.className = `bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex justify-between items-center cursor-pointer hover:bg-gray-50 transition ${statusInfo.border}`;
+                card.onclick = () => abrirModal(c);
+                
+                card.innerHTML = `
+                    <div class="flex-grow">
+                        <div class="flex items-center mb-1">
+                            <span class="text-[10px] font-bold uppercase tracking-wider ${statusInfo.bg} px-2 py-0.5 rounded">${c.status}</span>
+                            ${c.prioridade === 'Alta' ? '<span class="text-xs bg-red-100 text-red-600 px-2 py-0.5 rounded font-bold ml-2">URGENTE</span>' : ''}
+                            ${prazoHTML}
+                            <span class="text-xs text-gray-400 ml-2">#${c.id.slice(0,4)}</span>
+                        </div>
+                        <h3 class="font-bold text-gray-800">${c.item} <span class="text-sm font-normal text-gray-500">(${c.area})</span></h3>
+                        <p class="text-sm text-gray-500 truncate max-w-md">${c.obs_morador || 'Sem descrição'}</p>
+                    </div>
+                    <div class="text-right">
+                        <i class="fa-solid fa-chevron-right text-gray-300"></i>
+                    </div>
+                `;
+                lista.appendChild(card);
+            });
+        }
+
+        // --- LÓGICA DO MODAL ---
+        function abrirModal(c) {
+            document.getElementById('modal-id').value = c.id;
+            document.getElementById('modal-titulo').innerText = `${c.item} - ${c.area}`;
+            document.getElementById('modal-obs').innerText = c.obs_morador || "---";
+            document.getElementById('modal-morador').innerText = c.identificacao ? `👤 ${c.identificacao}` : "👤 Anônimo";
+            document.getElementById('modal-data').innerText = formatDate(c.created_at);
+            
+            document.getElementById('modal-status').value = c.status;
+            document.getElementById('modal-prazo').value = c.prazo_estimado || '';
+            document.getElementById('modal-comentario').value = ''; 
+            document.getElementById('modal-resolucao').value = c.resolucao_final || '';
+            
+            document.getElementById('modal-historico-antigo').value = c.historico || '';
+            const logView = document.getElementById('modal-historico-view');
+            logView.innerHTML = c.historico ? c.historico.replace(/\n/g, '<br>') : '<span class="text-gray-400 italic">Sem histórico registrado.</span>';
+            logView.scrollTop = logView.scrollHeight; 
+
+            setPrioridade(c.prioridade || 'Normal');
+            verificarStatus(); // Chama para ajustar visibilidade dos campos
+
+            document.getElementById('modal-gestao').classList.remove('hidden');
+            document.getElementById('modal-gestao').classList.add('flex');
+        }
+
+        function fecharModal() {
+            document.getElementById('modal-gestao').classList.add('hidden');
+            document.getElementById('modal-gestao').classList.remove('flex');
+        }
+
+        function verificarStatus() {
+            const status = document.getElementById('modal-status').value;
+            const boxResolucao = document.getElementById('box-resolucao');
+            const boxPrazo = document.getElementById('box-prazo');
+
+            // Lógica do Prazo: Só aparece se for "Aguardando Peça"
+            if (status === 'Aguardando Peça') {
+                boxPrazo.classList.remove('hidden');
+            } else {
+                boxPrazo.classList.add('hidden');
+            }
+
+            // Lógica da Conclusão
+            if (status === 'Concluido') {
+                boxResolucao.classList.remove('hidden');
+            } else {
+                boxResolucao.classList.add('hidden');
+            }
+        }
+
+        function setPrioridade(nivel) {
+            document.getElementById('modal-prioridade').value = nivel;
+            document.querySelectorAll('#modal-gestao button[onclick^="setPrioridade"]').forEach(btn => {
+                btn.className = "flex-1 border border-gray-300 rounded py-2 text-xs font-bold text-gray-500 hover:bg-gray-50";
+            });
+            const btn = document.getElementById(`btn-prio-${nivel}`);
+            let colorClass = nivel === 'Alta' ? 'bg-red-100 text-red-700 border-red-300' : 
+                             nivel === 'Baixa' ? 'bg-green-100 text-green-700 border-green-300' : 
+                             'bg-blue-100 text-blue-700 border-blue-300';
+            btn.className = `flex-1 rounded py-2 text-xs font-bold ring-2 ring-offset-1 ring-transparent ${colorClass}`;
+        }
+
+        async function salvarAlteracoes() {
+            const id = document.getElementById('modal-id').value;
+            const novoStatus = document.getElementById('modal-status').value;
+            const novaPrio = document.getElementById('modal-prioridade').value;
+            const novoPrazo = document.getElementById('modal-prazo').value || null;
+            const comentario = document.getElementById('modal-comentario').value.trim();
+            const resolucao = document.getElementById('modal-resolucao').value.trim();
+            const historicoAntigo = document.getElementById('modal-historico-antigo').value;
+
+            if (novoStatus === 'Concluido' && resolucao.length < 5) {
+                alert("⚠️ Para concluir, descreva o que foi feito em 'Solução Aplicada'.");
+                return;
+            }
+
+            let novoLog = "";
+            const dataHoje = new Date().toLocaleString('pt-BR');
+            
+            if (comentario) {
+                novoLog = `<div class='log-entry'><strong>[${dataHoje}]</strong> ${comentario}</div>`;
+            } else if (novoStatus !== 'Aberto') {
+                novoLog = `<div class='log-entry'><strong>[${dataHoje}]</strong> Status alterado para: ${novoStatus}</div>`;
+            }
+
+            const historicoFinal = (historicoAntigo + "\n" + novoLog).trim();
+
+            const updateData = { 
+                status: novoStatus,
+                prioridade: novaPrio,
+                prazo_estimado: novoPrazo,
+                historico: historicoFinal
+            };
+
+            if (novoStatus === 'Concluido') updateData.resolucao_final = resolucao;
+
+            const { error } = await supabaseClient.from('chamados').update(updateData).eq('id', id);
+
+            if (error) alert("Erro: " + error.message);
+            else {
+                fecharModal();
+                carregarChamados();
+            }
+        }
+
+        function getStatusColor(s) {
+            if (s === 'Aberto') return { bg: 'bg-yellow-100 text-yellow-800', border: 'border-l-4 border-yellow-400' };
+            if (s === 'Em Andamento') return { bg: 'bg-blue-100 text-blue-800', border: 'border-l-4 border-blue-500' };
+            if (s === 'Aguardando Peça') return { bg: 'bg-orange-100 text-orange-800', border: 'border-l-4 border-orange-500' };
+            if (s === 'Concluido') return { bg: 'bg-green-100 text-green-800', border: 'border-l-4 border-green-500' };
+            return { bg: 'bg-gray-100 text-gray-800', border: 'border-l-4 border-gray-400' };
+        }
+
+        function formatDate(dateStr) {
+            if(!dateStr) return '';
+            return new Date(dateStr).toLocaleDateString('pt-BR', {timeZone: 'UTC'});
+        }
+    </script>
+</body>
+</html>
